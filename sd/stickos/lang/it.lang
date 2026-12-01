@@ -1,0 +1,100 @@
+# StickOS menu: Italiano
+# key = text. UTF-8; only Latin-1 characters can be shown. %s and %d must stay as in
+# en.lang, in the same order. At most 76 characters per line (\n = new line).
+# Missing keys are shown in English.
+
+language = Italiano
+
+# Joypad buttons (at most 21 characters)
+button.up = SU
+button.down = GIÙ
+button.left = SINISTRA
+button.right = DESTRA
+button.lstick_x = LEVETTA SX orizz.
+button.lstick_y = LEVETTA SX vert.
+button.rstick_x = LEVETTA DX orizz.
+button.rstick_y = LEVETTA DX vert.
+
+# Joypad wizard
+wizard.press_l3 = Premi L3 (premi la levetta SX)
+wizard.press_r3 = Premi R3 (premi la levetta DX)
+wizard.lstick_right = Muovi la levetta SX a DESTRA
+wizard.lstick_down = Muovi la levetta SX in BASSO
+wizard.rstick_right = Muovi la levetta DX a DESTRA
+wizard.rstick_down = Muovi la levetta DX in BASSO
+wizard.title = Configura joypad
+wizard.skip_hint = Se un tasto non c'è, aspetta: verrà saltato
+wizard.skipped = (saltato)
+wizard.press_any = Premi un tasto sul joypad
+wizard.press = Premi %s
+wizard.already_used = Già usato! %s
+wizard.saved = Salvato!
+
+# New joypad
+newpad.title = Nuovo joypad
+newpad.press_any = Premi un tasto qualsiasi su questo joypad
+newpad.to_configure = per configurare i tasti.
+newpad.timeout1 = Se non premi niente per 10 secondi
+newpad.timeout2 = uso i tasti predefiniti.
+
+# Menus
+menu.hint = A: scegli   B: indietro   </>: pagina
+menu.hint_back = B: indietro
+
+main.no_games = (nessun gioco: copia le ROM in roms/%s)
+
+game.starting = Avvio...
+game.error_title = Errore
+game.error = Il gioco non è partito o si è chiuso con un errore.
+game.details = Dettagli in %s sulla scheda SD.
+
+# Settings
+settings.title = Impostazioni
+settings.joypad = Joypad: configura i tasti
+settings.language = Lingua
+settings.power = Alimentazione: riavvia / spegni
+settings.emulators = Emulatori: opzioni di ogni emulatore
+
+# Information
+info.title = Informazioni
+info.version = StickOS %s - menu e emulatori libretro
+info.roms = ROM: cartella roms/<sistema> sulla scheda SD
+info.pause = Durante il gioco: SELECT + START = menu di pausa
+info.kernel = Kernel:
+info.joypads = Joypad collegati:
+info.default_buttons = (tasti predefiniti)
+
+# Emulators
+emulators.title = Emulatori
+emulators.none = Nessun emulatore installato.
+
+# Emulator options
+options.reading = Lettura delle impostazioni...
+options.need_game = Le impostazioni di questo emulatore si leggono da un gioco:
+options.copy_game = copia almeno un gioco in roms/%s
+options.unreadable = Impossibile leggere le impostazioni di questo emulatore
+options.hint = </>: cambia   B: salva ed esci
+options.none = Questo emulatore non ha impostazioni
+options.restore = Ripristina tutti i valori predefiniti
+options.save_error = Errore nel salvataggio!
+options.player_controller = Controller giocatore %d
+
+# Power
+power.title = Alimentazione
+power.restart = Riavvia lo stick
+power.off = Spegni lo stick
+power.restarting = Riavvio in corso...
+power.shutting_down = Spegnimento in corso...
+power.stopped = Il sistema è fermo.
+power.unplug = Puoi staccare l'alimentazione dello stick.
+
+# Pause menu (in game)
+pause.title = Pausa
+pause.resume = Riprendi
+pause.save_state = Salva stato
+pause.load_state = Carica stato
+pause.restart = Ricomincia
+pause.quit = Esci dal gioco
+pause.state_saved = Stato salvato
+pause.save_failed = Salvataggio non riuscito
+pause.no_state = Nessuno stato salvato

@@ -1,0 +1,100 @@
+# StickOS menu: Deutsch
+# key = text. UTF-8; only Latin-1 characters can be shown. %s and %d must stay as in
+# en.lang, in the same order. At most 76 characters per line (\n = new line).
+# Missing keys are shown in English.
+
+language = Deutsch
+
+# Joypad buttons (at most 21 characters)
+button.up = OBEN
+button.down = UNTEN
+button.left = LINKS
+button.right = RECHTS
+button.lstick_x = STICK L horiz.
+button.lstick_y = STICK L vert.
+button.rstick_x = STICK R horiz.
+button.rstick_y = STICK R vert.
+
+# Joypad wizard
+wizard.press_l3 = Drücke L3 (linken Stick drücken)
+wizard.press_r3 = Drücke R3 (rechten Stick drücken)
+wizard.lstick_right = Linken Stick nach RECHTS
+wizard.lstick_down = Linken Stick nach UNTEN
+wizard.rstick_right = Rechten Stick nach RECHTS
+wizard.rstick_down = Rechten Stick nach UNTEN
+wizard.title = Joypad einrichten
+wizard.skip_hint = Fehlt eine Taste, einfach warten: sie wird übersprungen
+wizard.skipped = (übersprungen)
+wizard.press_any = Drücke eine Taste am Joypad
+wizard.press = Drücke %s
+wizard.already_used = Schon belegt! %s
+wizard.saved = Gespeichert!
+
+# New joypad
+newpad.title = Neues Joypad
+newpad.press_any = Drücke eine beliebige Taste an diesem Joypad
+newpad.to_configure = um die Tasten einzurichten.
+newpad.timeout1 = Wenn du 10 Sekunden nichts drückst,
+newpad.timeout2 = werden die Standardtasten verwendet.
+
+# Menus
+menu.hint = A: wählen   B: zurück   </>: Seite
+menu.hint_back = B: zurück
+
+main.no_games = (keine Spiele: ROMs nach roms/%s kopieren)
+
+game.starting = Starte...
+game.error_title = Fehler
+game.error = Das Spiel ist nicht gestartet oder mit Fehler beendet.
+game.details = Details in %s auf der SD-Karte.
+
+# Settings
+settings.title = Einstellungen
+settings.joypad = Joypad: Tasten einrichten
+settings.language = Sprache
+settings.power = Energie: Neustart / Ausschalten
+settings.emulators = Emulatoren: Optionen jedes Emulators
+
+# Information
+info.title = Informationen
+info.version = StickOS %s - Menü und libretro-Emulatoren
+info.roms = ROMs: Ordner roms/<System> auf der SD-Karte
+info.pause = Im Spiel: SELECT + START = Pausenmenü
+info.kernel = Kernel:
+info.joypads = Verbundene Joypads:
+info.default_buttons = (Standardtasten)
+
+# Emulators
+emulators.title = Emulatoren
+emulators.none = Keine Emulatoren installiert.
+
+# Emulator options
+options.reading = Einstellungen werden gelesen...
+options.need_game = Dieser Emulator liest seine Einstellungen aus einem Spiel:
+options.copy_game = kopiere mindestens ein Spiel nach roms/%s
+options.unreadable = Einstellungen dieses Emulators nicht lesbar
+options.hint = </>: ändern   B: speichern und zurück
+options.none = Dieser Emulator hat keine Einstellungen
+options.restore = Alle Standardwerte wiederherstellen
+options.save_error = Fehler beim Speichern!
+options.player_controller = Controller Spieler %d
+
+# Power
+power.title = Energie
+power.restart = Stick neu starten
+power.off = Stick ausschalten
+power.restarting = Neustart...
+power.shutting_down = Wird heruntergefahren...
+power.stopped = Das System ist angehalten.
+power.unplug = Du kannst den Stick jetzt abziehen.
+
+# Pause menu (in game)
+pause.title = Pause
+pause.resume = Fortsetzen
+pause.save_state = Zustand speichern
+pause.load_state = Zustand laden
+pause.restart = Neu starten
+pause.quit = Spiel beenden
+pause.state_saved = Zustand gespeichert
+pause.save_failed = Speichern fehlgeschlagen
+pause.no_state = Kein gespeicherter Zustand

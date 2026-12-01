@@ -56,7 +56,7 @@ case $(uname -r) in 3.0.36*)
         sync
     fi ;;
 *)
-    : > $K/reached                                  # for the stock kernel: this start worked
+    touch $K/reached 2>/dev/null                    # for the stock kernel: this start worked
     dmesg > $D/dmesg-new.log; sync                  # early copy, in case something hangs later
     [ -f $K/debug ] && [ -f $K/new.sh ] && sh $K/new.sh ;;    # diagnostics
 esac

@@ -48,9 +48,10 @@ stick boots exactly as before, and a single command restores the original boot p
   `roms/<system>/save/`.
 - Joypad configuration wizard with per-model profiles, including analog sticks and L2/R2/L3/R3.
   Both wireless pads work as player 1 and player 2.
-- Every emulator option can be changed from **Settings**, including the controller type
+- Every emulator option can be changed from **Settings → Emulators**, including the controller type
   (e.g. DualShock for the PlayStation).
-- Menu in English, Italian, French, German and Spanish.
+- Menu in English, Italian, French, German and Spanish; other languages can be added as
+  files on the SD card.
 - Built-in boot logo, or your own `stickos/logo.bmp`.
 - 50 Hz (PAL) games are paced correctly on the 60 Hz HDMI output; audio is resampled
   to the HDMI rate.
@@ -252,6 +253,7 @@ The resulting layout:
 ```
 /stickos/system.sqfs        the OS (replace this file to update StickOS)
 /stickos/README.txt         user guide on the card
+/stickos/lang/<code>.lang    menu languages, one file each (en, it, fr, de, es)
 /stickos/stickos.cfg        language, last game played          (created by StickOS)
 /stickos/joypad.cfg         joypad button profiles               (created by StickOS)
 /stickos/options/<core>.cfg emulator options changed from Settings (created by StickOS)
@@ -297,13 +299,18 @@ PlayStation tips:
   button. If a button does not exist on your pad, wait and it is skipped. If you press
   nothing for 10 seconds the default mapping is used. You can redo the wizard any time
   from **Settings → Joypad**.
-- **Settings → Language**: English, Italiano, Français, Deutsch, Español.
-- **Settings → \<emulator\>**: every core option. Only the values you change are saved,
+- **Settings → Language**: the languages in `stickos/lang/` (English, Italiano, Français,
+  Deutsch, Español; more can be added, see [Translations](#4-translations)).
+- **Settings → Emulators → \<emulator\>**: every core option. Only the values you change are saved,
   in `stickos/options/<core>.cfg`.
-- **Information**: version and connected joypads.
+- **Settings → Information**: version, kernel and connected joypads.
+- **Settings → Power**: restart or power off the stick. Other programs are stopped and the SD
+  card is made read-only first, so it is safe to unplug. The stick cannot cut its own power:
+  "power off" stops the system (the picture goes off with Linux 6.18), then unplug it.
 
-Updating StickOS: copy the new `system.sqfs` over `stickos/system.sqfs`. Everything
-else (settings, saves) is kept.
+Updating StickOS: copy the new `system.sqfs` over `stickos/system.sqfs`, and the files of
+`sd/stickos/lang/` into `stickos/lang/` (texts missing from older files are shown in
+English). Everything else (settings, saves) is kept.
 
 ## Going back to the stock system
 
@@ -375,7 +382,7 @@ BUILD_HOST=armhost ./build.sh
 ```
 
 `build.sh` does the following:
-1. Checks the translations (`ui/checklang.py`).
+1. Checks the translations and builds the English fallback (`ui/mklang.py`).
 2. Compiles `stickui` and `stickinit` on the ARM host.
 3. Assembles the root filesystem: busybox, glibc, the cores and every library they need,
    resolved transitively.
@@ -405,12 +412,20 @@ python3 tools/arcadenames.py mame2003    ~/cores/src/mame2003/src/drivers       
 
 ### 4. Translations
 
-The menu strings are in `ui/lang.h`. The English text is the key, followed by Italian,
-French, German and Spanish. Only Latin-1 characters can be used (the font is Terminus
-8×16 Latin-1). `ui/checklang.py` checks that every row is present, that the format
-specifiers match and that the text fits on screen. It runs automatically in `build.sh`.
-To add a language, add a column to every row and an entry to `lang_code`, `lang_name`
-and `lang_retro` in `stickui.c`.
+The menu texts are files on the SD card, one per language: `stickos/lang/<code>.lang`
+(in this repository `sd/stickos/lang/`). Each line is `key = text`; `language = <name>`
+is the name shown in **Settings → Language**. Only Latin-1 characters can be shown (the
+font is Terminus 8×16 Latin-1), `\n` starts a new line, `%s`/`%d` must stay as in
+`en.lang`. A missing text is shown in English: from `en.lang` on the SD, or from the
+English built into `stickui` (`ui/lang_en.h`, generated from `en.lang`).
+
+To add a language, copy `en.lang` to `<code>.lang` (e.g. `pt.lang`), translate it and
+put it in `stickos/lang/` on the SD: it appears in the menu at once, no rebuild needed.
+The code also chooses the language passed to the emulators (`it`, `pt_br`, `ja`, …).
+
+`ui/mklang.py` (run by `build.sh`) checks every file (known keys, format specifiers,
+Latin-1, fits on screen), lists the texts still in English and writes `ui/lang_en.h`.
+After adding a text to `stickui.c` (`T("section.name")`), add it to `en.lang` first.
 
 ### Tests without the stick
 
@@ -433,15 +448,15 @@ gcc -O2 -DSD=\"$HOME/sdtest\" -o psxtest test/psxtest.c -ldl -lz -lm
 ```
 boot/stickinit.c      /init of the boot partition: finds the SD image, else starts the stock init
 ui/stickui.c          menu + libretro frontend (framebuffer, ALSA, evdev, zip, options, saves)
-ui/lang.h             menu translations
+ui/lang_en.h          English menu texts built in (generated from sd/stickos/lang/en.lang)
 ui/font.h             Terminus 8x16 font (Latin-1)
 ui/libretro.h         libretro API header
-ui/checklang.py       translation checker (run by build.sh)
+ui/mklang.py          translation checker, writes ui/lang_en.h (run by build.sh)
 rootfs/sbin/init      init script of the image (mounts, logs, runs stickui in a loop)
 build.sh              builds out/system.sqfs and out/stickinit (via BUILD_HOST)
 cores.sh              builds the libretro cores from source (run on the ARM host)
 names/                arcade title lists (generated by tools/arcadenames.py)
-sd/                   SD card template (folders, README files)
+sd/                   SD card template (folders, README files, stickos/lang/*.lang)
 images/               ready images: system.sqfs, stickinit, kernel/, SHA256SUMS
 tools/mkboot.py       builds the boot partition image from your stock boot.img
 tools/flash.sh        backup / install / restore with rkdeveloptool
@@ -516,7 +531,7 @@ the RK3066 or old Rockchip kernels.
 
 ## Licenses
 
-- StickOS code (`boot/`, `ui/stickui.c`, `ui/lang.h`, `ui/checklang.py`, `tools/`,
+- StickOS code (`boot/`, `ui/stickui.c`, `ui/lang_en.h`, `ui/mklang.py`, `sd/stickos/lang/`, `tools/`,
   `test/`, scripts): **MIT**, see [`LICENSE`](LICENSE).
 - `ui/libretro.h`: MIT, © The RetroArch team.
 - `ui/font.h`: Terminus font, SIL Open Font License 1.1, © Dimitar Toshkov Zhekov.

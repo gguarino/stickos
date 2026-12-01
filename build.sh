@@ -7,14 +7,14 @@
 # cores.sh on that machine are taken from its ~/cores/out.
 set -e
 cd "$(dirname "$0")"
-python3 ui/checklang.py
+python3 ui/mklang.py
 H=${BUILD_HOST:-cuboxi}
 R=stickos/build
 CORES="libretro-nestopia libretro-genesisplusgx libretro-gambatte libretro-beetle-pce-fast"
 # core libraries taken from the packages (not from what is installed on cuboxi)
 LIBS="libsndfile1 libvorbis0a libvorbisenc2 libvorbisfile3 libogg0 libflac14 libmp3lame0 libmpg123-0t64 libopus0"
 ssh $H "rm -rf $R && mkdir -p $R"
-scp -q ui/stickui.c ui/font.h ui/lang.h ui/libretro.h boot/stickinit.c kernel/kjump.c $H:$R/
+scp -q ui/stickui.c ui/font.h ui/lang_en.h ui/libretro.h boot/stickinit.c kernel/kjump.c $H:$R/
 scp -q -r names $H:$R/
 ssh $H "set -e; cd $R
 CF='-O2 -march=armv7-a -mtune=cortex-a9 -mfpu=neon -mfloat-abi=hard -Wall'

@@ -23,11 +23,12 @@ CONTROLS
   Settings > Joypad.
 
 SETTINGS
-  Settings > Language: menu language (English, Italiano, Francais,
-  Deutsch, Espanol).
+  Settings > Language: menu language (the files in lang/).
   Settings > Joypad: button configuration (L2/R2/L3/R3 and sticks too).
-  Settings > <emulator>: all the emulator's options, including the
-  controller type (e.g. "dualshock" for the PlayStation analog sticks).
+  Settings > Emulators > <emulator>: all the emulator's options, including
+  the controller type (e.g. "dualshock" for the PlayStation analog sticks).
+  Settings > Information: version, kernel and connected joypads.
+  Settings > Power: restart or power off the stick safely.
 
 STICKOS FILES (this folder)
   system.sqfs        the system (do not touch)
@@ -36,6 +37,10 @@ STICKOS FILES (this folder)
                      BMP, ideally 1280x720); without it the built-in logo
                      is shown
   joypad.cfg         joypad buttons
+  lang/<code>.lang   menu languages, one file each. To add one, copy
+                     en.lang to a new name (e.g. pt.lang) and translate the
+                     text after each "=" (Latin-1 characters only; keep %s
+                     and %d as they are)
   options/*.cfg      emulator settings
   logs/*.log         logs, useful when something goes wrong
   disabled           if you create a file with this name, the stick starts

@@ -10,7 +10,7 @@
  * and FBIOPAN_DISPLAY (waits for vsync).
  * Audio: ALSA through direct ioctls, resampling with dynamic rate control.
  * Input: evdev; buttons configurable per joypad model (/sd/stickos/joypad.cfg).
- * Menu language: /sd/stickos/stickos.cfg, translations in lang.h.
+ * Menu language: /sd/stickos/stickos.cfg, translations in /sd/stickos/lang/<code>.lang.
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -35,6 +35,8 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
@@ -140,24 +142,218 @@ static int write_file(const char *path, const void *data, size_t len)
 }
 
 /* ================================================================ language */
-enum { L_EN, L_IT, L_FR, L_DE, L_ES, NLANG };
-static const char *lang_code[NLANG] = { "en", "it", "fr", "de", "es" };
-static const char *lang_name[NLANG] = { "English", "Italiano", "Français", "Deutsch", "Español" };
-static const unsigned lang_retro[NLANG] = { RETRO_LANGUAGE_ENGLISH, RETRO_LANGUAGE_ITALIAN, RETRO_LANGUAGE_FRENCH,
-                                            RETRO_LANGUAGE_GERMAN, RETRO_LANGUAGE_SPANISH };
-static int lang;                            /* L_EN unless stickos.cfg says otherwise */
+/* Menu texts are T("key"). Translations: /sd/stickos/lang/<code>.lang, one file per
+ * language, lines "key = text" (in this repository: sd/stickos/lang/). A text missing
+ * from the chosen language comes from en.lang on the SD, then from the English built into
+ * the program (lang_en.h, made from en.lang by ui/mklang.py). A text whose %s/%d differ
+ * from the English one is ignored (it could crash printf). */
+#define LANGDIR CFGDIR "/lang"
+#include "lang_en.h"
 
-#include "lang.h"
+struct trtext {
+    const char *key;
+    char *text;
+};
+static struct trtext *tr_cur, *tr_en;       /* chosen language, en.lang on the SD */
+static int ntr_cur, ntr_en;
+static char lang_code[16] = "en";
+static char lang_name[64] = "English";
 
-/* text in the current language (the English text is the key) */
-static const char *T(const char *en)
+static const char *builtin_en(const char *key)
 {
-    if (lang == L_EN)
-        return en;
-    for (size_t i = 0; i < NTR; i++)
-        if (!strcmp(tr_table[i].s[L_EN], en))
-            return tr_table[i].s[lang] ? tr_table[i].s[lang] : en;
-    return en;
+    for (size_t i = 0; i < NBUILTIN; i++)
+        if (!strcmp(lang_builtin[i][0], key))
+            return lang_builtin[i][1];
+    return NULL;
+}
+
+static const char *tr_find(const struct trtext *t, int n, const char *key)
+{
+    for (int i = 0; i < n; i++)
+        if (!strcmp(t[i].key, key))
+            return t[i].text;
+    return NULL;
+}
+
+static const char *T(const char *key)
+{
+    const char *s;
+    if ((s = tr_find(tr_cur, ntr_cur, key)) || (s = tr_find(tr_en, ntr_en, key)) || (s = builtin_en(key)))
+        return s;
+    return key;
+}
+
+/* conversions of a printf format, e.g. "Press %s (%d)" -> "sd" */
+static void fmt_sig(const char *s, char *out, size_t n)
+{
+    size_t k = 0;
+    for (; *s; s++) {
+        if (*s != '%')
+            continue;
+        if (s[1] == '%') {
+            s++;
+            continue;
+        }
+        s++;
+        while (*s && strchr("-+ #0123456789.lhzjt", *s))
+            s++;
+        if (k + 1 < n)
+            out[k++] = *s ? *s : '!';
+        if (!*s)
+            break;
+    }
+    out[k] = 0;
+}
+
+static char *trim(char *s)
+{
+    while (*s == ' ' || *s == '\t')
+        s++;
+    char *e = s + strlen(s);
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r'))
+        *--e = 0;
+    return s;
+}
+
+/* reads a .lang file: its texts into out (if not NULL), the value of "language" into name
+   (if not NULL). Returns the number of texts, -1 if the file cannot be read. */
+static int lang_read(const char *code, struct trtext **out, char *name, size_t namelen)
+{
+    char path[128];
+    size_t len;
+    if (out)
+        *out = NULL;
+    snprintf(path, sizeof(path), LANGDIR "/%s.lang", code);
+    char *raw = read_file(path, &len);
+    if (!raw)
+        return -1;
+    char *buf = malloc(len + 1);
+    memcpy(buf, raw, len);
+    buf[len] = 0;
+    free(raw);
+    int n = 0, cap = 0, bad = 0;
+    for (char *line = buf, *next; line; line = next) {
+        next = strchr(line, '\n');
+        if (next)
+            *next++ = 0;
+        char *eq = strchr(line, '=');
+        char *k = trim(line);
+        if (*k == '#' || !eq)
+            continue;
+        *eq = 0;
+        k = trim(k);
+        char *v = trim(eq + 1), *w = v;
+        for (char *r = v; *r; r++) {              /* \n = new line, \\ = backslash */
+            if (*r == '\\' && r[1] == 'n')
+                *w++ = '\n', r++;
+            else if (*r == '\\' && r[1] == '\\')
+                *w++ = '\\', r++;
+            else
+                *w++ = *r;
+        }
+        *w = 0;
+        if (!strcmp(k, "language")) {
+            if (name)
+                snprintf(name, namelen, "%s", v);
+            continue;
+        }
+        if (!out)
+            continue;
+        const char *en = builtin_en(k);
+        char s1[16], s2[16];
+        if (en) {
+            fmt_sig(en, s1, sizeof(s1));
+            fmt_sig(v, s2, sizeof(s2));
+        }
+        if (!en || strcmp(s1, s2) || !*v) {
+            if (bad++ < 5)
+                logm("%s.lang: ignored \"%s\" (%s)", code, k, !en ? "unknown key" : !*v ? "empty" :
+                     "%s/%d differ from English");
+            continue;
+        }
+        if (n == cap) {
+            cap = cap ? cap * 2 : 64;
+            *out = realloc(*out, cap * sizeof(**out));
+        }
+        (*out)[n].key = strdup(k);
+        (*out)[n].text = strdup(v);
+        n++;
+    }
+    free(buf);
+    return n;
+}
+
+static void lang_free(struct trtext **t, int *n)
+{
+    for (int i = 0; i < *n; i++) {
+        free((char *)(*t)[i].key);
+        free((*t)[i].text);
+    }
+    free(*t);
+    *t = NULL;
+    *n = 0;
+}
+
+static int lang_code_ok(const char *c)
+{
+    if (!*c || strlen(c) >= sizeof(lang_code))
+        return 0;
+    for (; *c; c++)
+        if (!isalnum((unsigned char)*c) && *c != '_' && *c != '-')
+            return 0;
+    return 1;
+}
+
+/* chooses the language (code = file name without .lang); 0 if its file was read */
+static int lang_set(const char *code)
+{
+    static int en_read;
+    if (!en_read) {
+        en_read = 1;
+        int n = lang_read("en", &tr_en, NULL, 0);
+        ntr_en = n > 0 ? n : 0;
+    }
+    lang_free(&tr_cur, &ntr_cur);
+    if (!lang_code_ok(code))
+        code = "en";
+    snprintf(lang_code, sizeof(lang_code), "%s", code);
+    snprintf(lang_name, sizeof(lang_name), "%s", strcmp(code, "en") ? code : "English");
+    if (!strcmp(code, "en")) {
+        char nm[64] = "";
+        lang_read("en", NULL, nm, sizeof(nm));
+        if (nm[0])
+            snprintf(lang_name, sizeof(lang_name), "%s", nm);
+        return 0;
+    }
+    char nm[64] = "";
+    int n = lang_read(code, &tr_cur, nm, sizeof(nm));
+    if (n < 0) {
+        logm("language %s: no %s/%s.lang, using English", code, LANGDIR, code);
+        return lang_set("en");
+    }
+    ntr_cur = n;
+    if (nm[0])
+        snprintf(lang_name, sizeof(lang_name), "%s", nm);
+    return 0;
+}
+
+/* language for the emulators (RETRO_ENVIRONMENT_GET_LANGUAGE) */
+static unsigned lang_retro(void)
+{
+    static const struct { const char *code; unsigned id; } m[] = {
+        { "ja", RETRO_LANGUAGE_JAPANESE }, { "fr", RETRO_LANGUAGE_FRENCH }, { "es", RETRO_LANGUAGE_SPANISH },
+        { "de", RETRO_LANGUAGE_GERMAN }, { "it", RETRO_LANGUAGE_ITALIAN }, { "nl", RETRO_LANGUAGE_DUTCH },
+        { "pt_br", RETRO_LANGUAGE_PORTUGUESE_BRAZIL }, { "pt", RETRO_LANGUAGE_PORTUGUESE_PORTUGAL },
+        { "ru", RETRO_LANGUAGE_RUSSIAN }, { "ko", RETRO_LANGUAGE_KOREAN }, { "zh", RETRO_LANGUAGE_CHINESE_SIMPLIFIED },
+        { "pl", RETRO_LANGUAGE_POLISH }, { "el", RETRO_LANGUAGE_GREEK }, { "tr", RETRO_LANGUAGE_TURKISH },
+        { "sk", RETRO_LANGUAGE_SLOVAK }, { "fi", RETRO_LANGUAGE_FINNISH }, { "sv", RETRO_LANGUAGE_SWEDISH },
+        { "cs", RETRO_LANGUAGE_CZECH }, { "ca", RETRO_LANGUAGE_CATALAN }, { "hu", RETRO_LANGUAGE_HUNGARIAN },
+        { "gl", RETRO_LANGUAGE_GALICIAN }, { "no", RETRO_LANGUAGE_NORWEGIAN }, { "uk", RETRO_LANGUAGE_UKRAINIAN },
+    };
+    for (size_t i = 0; i < sizeof(m) / sizeof(m[0]); i++)
+        if (!strcasecmp(lang_code, m[i].code))
+            return m[i].id;
+    return RETRO_LANGUAGE_ENGLISH;
 }
 
 /* stickos.cfg: general StickOS settings, key=value (language, last game played) */
@@ -202,16 +398,13 @@ static void settings_load(void)
         }
         fclose(f);
     }
-    lang = L_EN;
-    for (int i = 0; i < NLANG; i++)
-        if (!strcmp(set_get("language"), lang_code[i]))
-            lang = i;
+    lang_set(set_get("language"));
 }
 
 static void settings_save(void)
 {
     char buf[MAXSET * 300];
-    int n = snprintf(buf, sizeof(buf), "# StickOS settings\n# language: en it fr de es\n");
+    int n = snprintf(buf, sizeof(buf), "# StickOS settings\n# language: name of a file in lang/ without .lang (en, it, fr, de, es, ...)\n");
     for (int i = 0; i < nsets; i++)
         n += snprintf(buf + n, sizeof(buf) - n, "%s=%s\n", sets[i].key, sets[i].val);
     if (write_file(CFGDIR "/stickos.cfg", buf, n))
@@ -745,13 +938,20 @@ static const char *btn_name[NIN] = { "B", "Y", "SELECT", "START", "UP", "DOWN", 
 static const char *btn_key[NIN] = { "B", "Y", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT",
                                     "A", "X", "L", "R", "L2", "R2", "L3", "R3",
                                     "LSTICK_X", "LSTICK_Y", "RSTICK_X", "RSTICK_Y" };
+/* translated button names (the others are the same in every language) */
+static const char *btn_tkey[NIN] = { [B_UP] = "button.up", [B_DOWN] = "button.down", [B_LEFT] = "button.left",
+                                     [B_RIGHT] = "button.right", [S_LX] = "button.lstick_x",
+                                     [S_LY] = "button.lstick_y", [S_RX] = "button.rstick_x",
+                                     [S_RY] = "button.rstick_y" };
 /* what to ask in the wizard (default: "Press <name>") */
-static const char *btn_prompt[NIN] = { [B_L3] = "Press L3 (push the left stick)",
-                                       [B_R3] = "Press R3 (push the right stick)",
-                                       [S_LX] = "Move the left stick RIGHT",
-                                       [S_LY] = "Move the left stick DOWN",
-                                       [S_RX] = "Move the right stick RIGHT",
-                                       [S_RY] = "Move the right stick DOWN" };
+static const char *btn_prompt[NIN] = { [B_L3] = "wizard.press_l3", [B_R3] = "wizard.press_r3",
+                                       [S_LX] = "wizard.lstick_right", [S_LY] = "wizard.lstick_down",
+                                       [S_RX] = "wizard.rstick_right", [S_RY] = "wizard.rstick_down" };
+
+static const char *btn_label(int b)
+{
+    return btn_tkey[b] ? T(btn_tkey[b]) : btn_name[b];
+}
 
 struct bind {
     uint8_t type;      /* 0 = none, EV_KEY, EV_ABS */
@@ -1003,6 +1203,13 @@ static void input_scan(void)
         int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0)
             continue;
+        /* motion sensors (e.g. the IMU of the Switch Pro Controller, a second device next to
+           the pad) are not joypads: they would take the place of player 1 */
+        unsigned long prop[INPUT_PROP_CNT / (8 * sizeof(long)) + 1] = { 0 };
+        if (ioctl(fd, EVIOCGPROP(sizeof(prop)), prop) >= 0 && TBIT(prop, INPUT_PROP_ACCELEROMETER)) {
+            close(fd);
+            continue;
+        }
         unsigned long kb[KEY_CNT / (8 * sizeof(long)) + 1] = { 0 }, ab[ABS_CNT / (8 * sizeof(long)) + 1] = { 0 };
         ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(kb)), kb);
         ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(ab)), ab);
@@ -1243,14 +1450,14 @@ static int capture(int *target, struct bind *out, double timeout)
 
 static void wizard_draw(const char *padname, int step, const char *msg, int secs, struct bind map[NIN][NALT])
 {
-    screen(T("Configure joypad"), T("If a button is missing, wait: it will be skipped"));
+    screen(T("wizard.title"), T("wizard.skip_hint"));
     text(32, 76, 2, C_DIM, padname);
     for (int i = 0; i < NIN; i++) {
         int b = wiz_order[i], x = i < 10 ? 60 : 660, y = 116 + (i % 10) * 42;
         uint16_t c = i == step ? C_SEL : i < step ? C_TEXT : C_DIM;
-        text(x, y, 2, c, T(btn_name[b]));
+        text(x, y, 2, c, btn_label(b));
         if (i < step)
-            text(x + 340, y, 2, map[b][0].type ? C_OK : C_DIM, map[b][0].type ? "ok" : T("(skipped)"));
+            text(x + 340, y, 2, map[b][0].type ? C_OK : C_DIM, map[b][0].type ? "ok" : T("wizard.skipped"));
     }
     if (msg) {
         int sc = utf8_len(msg) * 24 < XRES - 40 ? 3 : 2;
@@ -1285,7 +1492,7 @@ static void wizard(int target)
         memcpy(pads[j].absrest, pads[j].absval, sizeof(pads[j].absval));
     if (target < 0) {
         struct bind dummy;
-        wizard_draw("", -1, T("Press a button on the joypad"), 0, map);
+        wizard_draw("", -1, T("wizard.press_any"), 0, map);
         if (!capture(&target, &dummy, 30))
             return;
     }
@@ -1300,7 +1507,7 @@ static void wizard(int target)
         if (btn_prompt[b])
             snprintf(msg, sizeof(msg), "%s", T(btn_prompt[b]));
         else
-            snprintf(msg, sizeof(msg), T("Press %s"), T(btn_name[b]));
+            snprintf(msg, sizeof(msg), T("wizard.press"), btn_label(b));
         capture_abs_only = b >= NBTN;
         for (;;) {
             int left = must ? 0 : (int)(limit - (now() - t0) + 0.99);
@@ -1318,7 +1525,7 @@ static void wizard(int target)
                 if (bind_conflict(wiz_order[k], &map[wiz_order[k]][0], b, &got))
                     dup = 1;
             if (dup) {
-                snprintf(msg, sizeof(msg), T("Already used! %s"), T(btn_prompt[b] ? btn_prompt[b] : btn_name[b]));
+                snprintf(msg, sizeof(msg), T("wizard.already_used"), btn_prompt[b] ? T(btn_prompt[b]) : btn_label(b));
                 continue;
             }
             map[b][0] = got;
@@ -1354,7 +1561,7 @@ static void wizard(int target)
         pads[j].asked = 1;
     }
     logm("joypad configured: %s", p->id);
-    wizard_draw(name, NIN, T("Saved!"), 0, map);
+    wizard_draw(name, NIN, T("wizard.saved"), 0, map);
     sleep(1);
     menu_release_all();
 }
@@ -1368,12 +1575,12 @@ static void offer_config(void)
         for (int k = 0; k < npads; k++)
             if (!strcmp(pads[k].id, pads[j].id))
                 pads[k].asked = 1;
-        screen(T("New joypad"), NULL);
+        screen(T("newpad.title"), NULL);
         text_center(220, 2, C_TEXT, pads[j].name);
-        text_center(300, 2, C_TEXT, T("Press any button on this joypad"));
-        text_center(340, 2, C_TEXT, T("to configure its buttons."));
-        text_center(420, 2, C_DIM, T("If you press nothing for 10 seconds"));
-        text_center(456, 2, C_DIM, T("the default buttons are used."));
+        text_center(300, 2, C_TEXT, T("newpad.press_any"));
+        text_center(340, 2, C_TEXT, T("newpad.to_configure"));
+        text_center(420, 2, C_DIM, T("newpad.timeout1"));
+        text_center(456, 2, C_DIM, T("newpad.timeout2"));
         ui_show();
         int tg = j;
         struct bind dummy;
@@ -1716,7 +1923,7 @@ static int list_menu(const char *title, char **items, int n, int *sel, const cha
                 top = *sel - rows + 1;
         }
         if (dirty) {
-            screen(title, T("A: select   B: back   </>: page"));
+            screen(title, T("menu.hint"));
             if (n == 0 && empty_msg) {
                 int y = 160;
                 for (const char *l = empty_msg; *l; y += 40) {
@@ -1772,7 +1979,7 @@ static int run_game(const struct sys *s, const char *file, const char *title)
     char core[256], rom[512];
     snprintf(core, sizeof(core), COREDIR "/%s", s->core);
     snprintf(rom, sizeof(rom), ROMS "/%s/%s", s->dir, file);
-    screen(T("Starting..."), NULL);
+    screen(T("game.starting"), NULL);
     text_center(330, 2, C_TEXT, title);
     ui_show();
     if (strcmp(set_get("last_system"), s->dir) || strcmp(set_get("last_game"), file)) {
@@ -1815,9 +2022,9 @@ static void games_menu(const struct sys *s)
         int st = run_game(s, files[k], names[k]);
         if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
             char det[160];
-            snprintf(det, sizeof(det), T("Details in %s on the SD card."), "stickos/logs/stickui.log");
-            screen(T("Error"), T("B: back"));
-            text_center(300, 2, C_WARN, T("The game did not start or closed with an error."));
+            snprintf(det, sizeof(det), T("game.details"), "stickos/logs/stickui.log");
+            screen(T("game.error_title"), T("menu.hint_back"));
+            text_center(300, 2, C_WARN, T("game.error"));
             text_center(350, 2, C_DIM, det);
             ui_show();
             menu_release_all();
@@ -1834,24 +2041,24 @@ static void games_menu(const struct sys *s)
 
 static void info_screen(void)
 {
-    screen(T("Information"), T("B: back"));
+    screen(T("info.title"), T("menu.hint_back"));
     char l[200];
-    snprintf(l, sizeof(l), T("StickOS %s - menu and libretro emulators"), VERSION);
+    snprintf(l, sizeof(l), T("info.version"), VERSION);
     text(40, 100, 2, C_TEXT, l);
-    text(40, 160, 2, C_DIM, T("ROMs: folder roms/<system> on the SD card"));
-    text(40, 200, 2, C_DIM, T("In game: SELECT + START = pause menu"));
+    text(40, 160, 2, C_DIM, T("info.roms"));
+    text(40, 200, 2, C_DIM, T("info.pause"));
     struct utsname u;
     if (uname(&u) == 0) {
-        snprintf(l, sizeof(l), "%s Linux %s %s", T("Kernel:"), u.release, u.version);
+        snprintf(l, sizeof(l), "%s Linux %s %s", T("info.kernel"), u.release, u.version);
         l[74] = 0;                          /* fits on one line */
         text(40, 240, 2, C_DIM, l);
     }
     int y = 300;
-    text(40, y, 2, C_TEXT, T("Connected joypads:"));
+    text(40, y, 2, C_TEXT, T("info.joypads"));
     for (int j = 0; j < npads; j++) {
         y += 40;
         snprintf(l, sizeof(l), "%d) %s%s%s", j + 1, pads[j].name, pads[j].configured ? "" : "  ",
-                 pads[j].configured ? "" : T("(default buttons)"));
+                 pads[j].configured ? "" : T("info.default_buttons"));
         text(60, y, 2, C_TEXT, l);
     }
     ui_show();
@@ -1891,14 +2098,12 @@ static int main_menu(void)
             for (int i = 0; i < NSYS; i++)
                 if (core_exists(&systems[i]) && n < NSYS) {
                     char buf[128];
-                    snprintf(buf, sizeof(buf), T("(no games: copy ROMs into roms/%s)"), systems[i].dir);
+                    snprintf(buf, sizeof(buf), T("main.no_games"), systems[i].dir);
                     items[n] = strdup(buf);
                     map[n++] = -3;
                 }
-        items[n] = strdup(T("Settings"));
+        items[n] = strdup(T("settings.title"));
         map[n++] = -1;
-        items[n] = strdup(T("Information"));
-        map[n++] = -2;
         int k = list_menu("StickOS", items, n, &sel, NULL);
         for (int i = 0; i < n; i++)
             free(items[i]);
@@ -1906,8 +2111,6 @@ static int main_menu(void)
             continue;
         if (map[k] == -1)
             settings_menu();
-        else if (map[k] == -2)
-            info_screen();
         else if (map[k] == -3)
             continue;
         else
@@ -2391,7 +2594,7 @@ static void controller_info(const struct retro_controller_info *ci)
         if (ctl[port].n > 1) {
             char key[32], desc[64];
             snprintf(key, sizeof(key), "stickos_controller_p%d", port + 1);
-            snprintf(desc, sizeof(desc), T("Player %d controller"), port + 1);
+            snprintf(desc, sizeof(desc), T("options.player_controller"), port + 1);
             opt_add(key, desc, vals);
         }
     }
@@ -2471,7 +2674,7 @@ static bool env_cb(unsigned cmd, void *data)
     case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
         return true;
     case RETRO_ENVIRONMENT_GET_LANGUAGE:
-        *(unsigned *)data = lang_retro[lang];
+        *(unsigned *)data = lang_retro();
         return true;
     case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
         *(int *)data = 3;
@@ -2804,13 +3007,13 @@ static void options_menu(const char *title, const struct sys *sy)
         free_list(g, c);
     }
     screen(title, NULL);
-    text_center(320, 2, C_TEXT, T("Reading settings..."));
+    text_center(320, 2, C_TEXT, T("options.reading"));
     ui_show();
     if (sy->arcade && !romp) {
         char m[200];
-        screen(title, T("B: back"));
-        text_center(280, 2, C_TEXT, T("This emulator reads its settings from a game:"));
-        snprintf(m, sizeof(m), T("copy at least one game into roms/%s"), sy->dir);
+        screen(title, T("menu.hint_back"));
+        text_center(280, 2, C_TEXT, T("options.need_game"));
+        snprintf(m, sizeof(m), T("options.copy_game"), sy->dir);
         text_center(330, 2, C_TEXT, m);
         ui_show();
         menu_release_all();
@@ -2821,8 +3024,8 @@ static void options_menu(const char *title, const struct sys *sy)
         }
     }
     if (load_core_options(corefile, romp)) {
-        screen(title, T("B: back"));
-        text_center(320, 2, C_WARN, T("Unable to read this emulator's settings"));
+        screen(title, T("menu.hint_back"));
+        text_center(320, 2, C_WARN, T("options.unreadable"));
         ui_show();
         for (;;) {
             input_wait(100);
@@ -2839,9 +3042,9 @@ static void options_menu(const char *title, const struct sys *sy)
         if (sel >= top + rows)
             top = sel - rows + 1;
         if (dirty) {
-            screen(title, nopts ? T("</>: change   B: save and exit") : T("B: back"));
+            screen(title, nopts ? T("options.hint") : T("menu.hint_back"));
             if (!nopts)
-                text_center(200, 2, C_DIM, T("This emulator has no settings"));
+                text_center(200, 2, C_DIM, T("options.none"));
             for (int i = 0; i < rows && top + i < n; i++) {
                 int y = 76 + i * 40, k = top + i;
                 uint16_t c = k == sel ? RGB(0, 0, 0) : C_TEXT;
@@ -2850,7 +3053,7 @@ static void options_menu(const char *title, const struct sys *sy)
                 char a[200], b[100];
                 if (k == nopts) {
                     if (nopts)
-                        text(40, y + 2, 2, k == sel ? c : C_DIM, T("Restore all default values"));
+                        text(40, y + 2, 2, k == sel ? c : C_DIM, T("options.restore"));
                     continue;
                 }
                 struct opt *o = &opts[k];
@@ -2893,7 +3096,7 @@ static void options_menu(const char *title, const struct sys *sy)
                 int r = opt_cfg_save();
                 logm("settings saved to %s (%s)", opt_cfg, r ? "ERROR" : "ok");
                 screen(title, NULL);
-                text_center(320, 2, r ? C_WARN : C_OK, r ? T("Error while saving!") : T("Saved!"));
+                text_center(320, 2, r ? C_WARN : C_OK, r ? T("options.save_error") : T("wizard.saved"));
                 ui_show();
                 usleep(700000);
             }
@@ -2903,44 +3106,118 @@ static void options_menu(const char *title, const struct sys *sy)
     }
 }
 
-static void language_menu(void)
+/* the languages are the .lang files on the SD (English is always there) */
+static int lang_cmp(const void *a, const void *b)
 {
-    char *items[NLANG];
-    int sel = lang;
-    for (int i = 0; i < NLANG; i++)
-        items[i] = (char *)lang_name[i];
-    int k = list_menu(T("Language"), items, NLANG, &sel, NULL);
-    if (k >= 0 && k != lang) {
-        lang = k;
-        set_put("language", lang_code[lang]);
-        settings_save();
-        logm("language: %s", lang_code[lang]);
-    }
+    const char *const *x = a, *const *y = b;
+    return strcasecmp(x[1], y[1]);
 }
 
-static void settings_menu(void)
+static void language_menu(void)
+{
+    enum { MAXLANG = 64 };
+    char *l[MAXLANG][2];                        /* code, name */
+    int n = 0;
+    l[n][0] = strdup("en");
+    l[n++][1] = strdup(!strcmp(lang_code, "en") ? lang_name : "English");
+    DIR *d = opendir(LANGDIR);
+    struct dirent *e;
+    while (d && (e = readdir(d)) && n < MAXLANG) {
+        size_t k = strlen(e->d_name);
+        if (k < 6 || strcmp(e->d_name + k - 5, ".lang"))
+            continue;
+        char code[64], name[64] = "";
+        snprintf(code, sizeof(code), "%.*s", (int)(k - 5), e->d_name);
+        if (!strcmp(code, "en") || !lang_code_ok(code))
+            continue;
+        if (lang_read(code, NULL, name, sizeof(name)) < 0)
+            continue;
+        l[n][0] = strdup(code);
+        l[n++][1] = strdup(name[0] ? name : code);
+    }
+    if (d)
+        closedir(d);
+    qsort(l + 1, n - 1, sizeof(l[0]), lang_cmp);   /* English first, then by name */
+    char *items[MAXLANG];
+    int sel = 0;
+    for (int i = 0; i < n; i++) {
+        items[i] = l[i][1];
+        if (!strcmp(l[i][0], lang_code))
+            sel = i;
+    }
+    int k = list_menu(T("settings.language"), items, n, &sel, NULL);
+    if (k >= 0 && strcmp(l[k][0], lang_code)) {
+        lang_set(l[k][0]);
+        set_put("language", lang_code);
+        settings_save();
+        logm("language: %s (%s)", lang_code, lang_name);
+    }
+    for (int i = 0; i < n; i++)
+        free(l[i][0]), free(l[i][1]);
+}
+
+/* Restart / power off. First makes the SD safe: the other processes are stopped, the log
+   closed, the data written and the SD remounted read-only (the image is only read). The
+   stick has no way to cut its own power: "power off" stops the system (the kernel turns
+   the picture off where it can), then the stick can be unplugged. */
+static void power_do(int restart)
+{
+    logm("power: %s", restart ? "restart" : "power off");
+    screen(T("power.title"), "");
+    text_center(300, 2, C_TEXT, restart ? T("power.restarting") : T("power.shutting_down"));
+    ui_show();
+    kill(-1, SIGTERM);                      /* everything but init and stickui */
+    sleep(1);
+    kill(-1, SIGKILL);
+    if (logf_)                              /* the only file stickui keeps open for writing */
+        fclose(logf_);
+    logf_ = NULL;
+    sync();
+    if (mount(NULL, SD, NULL, MS_REMOUNT | MS_RDONLY, NULL)) {
+        int e = errno;                      /* still safe after sync(), but say why */
+        log_open();
+        logm("power: SD not read-only: %s", strerror(e));
+        if (logf_)
+            fclose(logf_);
+        logf_ = NULL;
+        sync();
+    }
+    if (!restart) {
+        screen(T("power.title"), "");
+        text_center(300, 2, C_TEXT, T("power.stopped"));
+        text_center(340, 2, C_TEXT, T("power.unplug"));
+        ui_show();
+        sleep(2);
+    }
+    reboot(restart ? RB_AUTOBOOT : RB_POWER_OFF);
+    /* not supported: stay here, the SD is already safe */
+    for (;;)
+        pause();
+}
+
+static void power_menu(void)
+{
+    char *items[2] = { (char *)T("power.restart"), (char *)T("power.off") };
+    int sel = 0;
+    int k = list_menu(T("power.title"), items, 2, &sel, NULL);
+    if (k >= 0)
+        power_do(k == 0);
+}
+
+/* one entry per core (systems sharing a core are listed together) */
+static void emulators_menu(void)
 {
     int sel = 0;
     for (;;) {
-        char *items[NSYS + 2];
-        const char *cores[NSYS + 2];
-        const struct sys *sy[NSYS + 2];
+        char *items[NSYS];
+        const char *cores[NSYS];
+        const struct sys *sy[NSYS];
         int n = 0;
-        char lbuf[128];
-        /* "Language" is also shown in English, so it can be found in any language */
-        snprintf(lbuf, sizeof(lbuf), "%s%s: %s", T("Language"), lang == L_EN ? "" : " (Language)",
-                 lang_name[lang]);
-        items[n] = strdup(lbuf);
-        sy[n] = NULL;
-        cores[n++] = NULL;
-        items[n] = strdup(T("Joypad: configure buttons"));
-        sy[n] = NULL;
-        cores[n++] = NULL;
         for (int i = 0; i < NSYS; i++) {
             if (!core_exists(&systems[i]))
                 continue;
             int dup = 0;
-            for (int j = 2; j < n; j++)
+            for (int j = 0; j < n; j++)
                 if (!strcmp(cores[j], systems[i].core))
                     dup = 1;
             if (dup)
@@ -2958,20 +3235,45 @@ static void settings_menu(void)
             sy[n] = &systems[i];
             cores[n++] = systems[i].core;
         }
-        int k = list_menu(T("Settings"), items, n, &sel, NULL);
+        int k = list_menu(T("emulators.title"), items, n, &sel, T("emulators.none"));
         char title[300];
-        if (k > 1)
+        if (k >= 0)
             snprintf(title, sizeof(title), "%s", items[k]);
         for (int i = 0; i < n; i++)
             free(items[i]);
+        if (k < 0)
+            return;
+        options_menu(title, sy[k]);
+    }
+}
+
+static void settings_menu(void)
+{
+    int sel = 0;
+    for (;;) {
+        char *items[5];
+        char lbuf[128];
+        /* "Language" is also shown in English, so it can be found in any language */
+        snprintf(lbuf, sizeof(lbuf), "%s%s: %s", T("settings.language"),
+                 strcmp(lang_code, "en") ? " (Language)" : "", lang_name);
+        items[0] = lbuf;
+        items[1] = (char *)T("settings.joypad");
+        items[2] = (char *)T("settings.emulators");
+        items[3] = (char *)T("info.title");
+        items[4] = (char *)T("settings.power");
+        int k = list_menu(T("settings.title"), items, 5, &sel, NULL);
         if (k < 0)
             return;
         if (k == 0)
             language_menu();
         else if (k == 1)
             wizard(-1);
+        else if (k == 2)
+            emulators_menu();
+        else if (k == 3)
+            info_screen();
         else
-            options_menu(title, sy[k]);
+            power_menu();
     }
 }
 
@@ -3054,14 +3356,15 @@ static void migrate_saves(void)
 /* pause menu; returns 0 = resume, 1 = quit */
 static int pause_menu(void)
 {
-    static const char *items[] = { "Resume", "Save state", "Load state", "Restart", "Quit game" };
+    static const char *items[] = { "pause.resume", "pause.save_state", "pause.load_state", "pause.restart",
+                                   "pause.quit" };
     int sel = 0, n = 5;
     char msg[80] = "";
     menu_release_all();
     for (;;) {
         fill(0, 0, XRES, YRES, C_BG);
         fill(0, 0, XRES, 64, C_BAR);
-        text(32, 16, 2, C_TEXT, T("Pause"));
+        text(32, 16, 2, C_TEXT, T("pause.title"));
         for (int i = 0; i < n; i++) {
             int y = 160 + i * 56;
             if (i == sel)
@@ -3097,9 +3400,9 @@ static int pause_menu(void)
         if (sel == 1) {
             void *b = malloc(sz ? sz : 1);
             if (sz && (CORE2(serialize, b, sz) & 0xff) && write_file(state_path, b, sz) == 0)
-                snprintf(msg, sizeof(msg), "%s", T("State saved"));
+                snprintf(msg, sizeof(msg), "%s", T("pause.state_saved"));
             else
-                snprintf(msg, sizeof(msg), "%s", T("Save failed"));
+                snprintf(msg, sizeof(msg), "%s", T("pause.save_failed"));
             free(b);
         } else {
             size_t len;
@@ -3109,7 +3412,7 @@ static int pause_menu(void)
                 return 0;
             }
             free(b);
-            snprintf(msg, sizeof(msg), "%s", T("No saved state"));
+            snprintf(msg, sizeof(msg), "%s", T("pause.no_state"));
         }
     }
 }
@@ -3356,7 +3659,7 @@ int main(int argc, char **argv)
     input_scan();
     if (game)
         return play(argv[2], argv[3], argv[4]);
-    logm("StickOS %s: menu, language %s", VERSION, lang_code[lang]);
+    logm("StickOS %s: menu, language %s", VERSION, lang_code);
     if (access(CFGDIR "/opzioni", F_OK) == 0 && access(CFGDIR "/options", F_OK) != 0)
         rename(CFGDIR "/opzioni", CFGDIR "/options");     /* folder name used up to 0.1 */
     mkdirs(ROMS);

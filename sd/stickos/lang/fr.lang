@@ -1,0 +1,100 @@
+# StickOS menu: Français
+# key = text. UTF-8; only Latin-1 characters can be shown. %s and %d must stay as in
+# en.lang, in the same order. At most 76 characters per line (\n = new line).
+# Missing keys are shown in English.
+
+language = Français
+
+# Joypad buttons (at most 21 characters)
+button.up = HAUT
+button.down = BAS
+button.left = GAUCHE
+button.right = DROITE
+button.lstick_x = STICK G horiz.
+button.lstick_y = STICK G vert.
+button.rstick_x = STICK D horiz.
+button.rstick_y = STICK D vert.
+
+# Joypad wizard
+wizard.press_l3 = Appuyez sur L3 (stick gauche)
+wizard.press_r3 = Appuyez sur R3 (stick droit)
+wizard.lstick_right = Poussez le stick gauche à DROITE
+wizard.lstick_down = Poussez le stick gauche vers le BAS
+wizard.rstick_right = Poussez le stick droit à DROITE
+wizard.rstick_down = Poussez le stick droit vers le BAS
+wizard.title = Configurer la manette
+wizard.skip_hint = S'il manque un bouton, attendez : il sera ignoré
+wizard.skipped = (ignoré)
+wizard.press_any = Appuyez sur un bouton de la manette
+wizard.press = Appuyez sur %s
+wizard.already_used = Déjà utilisé ! %s
+wizard.saved = Enregistré !
+
+# New joypad
+newpad.title = Nouvelle manette
+newpad.press_any = Appuyez sur un bouton de cette manette
+newpad.to_configure = pour configurer ses boutons.
+newpad.timeout1 = Sans action pendant 10 secondes
+newpad.timeout2 = les boutons par défaut sont utilisés.
+
+# Menus
+menu.hint = A : choisir   B : retour   </> : page
+menu.hint_back = B : retour
+
+main.no_games = (aucun jeu : copiez les ROM dans roms/%s)
+
+game.starting = Démarrage...
+game.error_title = Erreur
+game.error = Le jeu n'a pas démarré ou s'est fermé sur une erreur.
+game.details = Détails dans %s sur la carte SD.
+
+# Settings
+settings.title = Paramètres
+settings.joypad = Manette : configurer les boutons
+settings.language = Langue
+settings.power = Alimentation : redémarrer / éteindre
+settings.emulators = Émulateurs : options de chaque émulateur
+
+# Information
+info.title = Informations
+info.version = StickOS %s - menu et émulateurs libretro
+info.roms = ROM : dossier roms/<système> sur la carte SD
+info.pause = En jeu : SELECT + START = menu pause
+info.kernel = Noyau :
+info.joypads = Manettes connectées :
+info.default_buttons = (boutons par défaut)
+
+# Emulators
+emulators.title = Émulateurs
+emulators.none = Aucun émulateur installé.
+
+# Emulator options
+options.reading = Lecture des paramètres...
+options.need_game = Cet émulateur lit ses paramètres depuis un jeu :
+options.copy_game = copiez au moins un jeu dans roms/%s
+options.unreadable = Impossible de lire les paramètres de cet émulateur
+options.hint = </> : modifier   B : enregistrer et quitter
+options.none = Cet émulateur n'a pas de paramètres
+options.restore = Restaurer toutes les valeurs par défaut
+options.save_error = Erreur d'enregistrement !
+options.player_controller = Manette joueur %d
+
+# Power
+power.title = Alimentation
+power.restart = Redémarrer le stick
+power.off = Éteindre le stick
+power.restarting = Redémarrage...
+power.shutting_down = Arrêt en cours...
+power.stopped = Le système est arrêté.
+power.unplug = Vous pouvez débrancher le stick.
+
+# Pause menu (in game)
+pause.title = Pause
+pause.resume = Reprendre
+pause.save_state = Sauvegarder l'état
+pause.load_state = Charger l'état
+pause.restart = Recommencer
+pause.quit = Quitter le jeu
+pause.state_saved = État sauvegardé
+pause.save_failed = Échec de la sauvegarde
+pause.no_state = Aucun état sauvegardé
