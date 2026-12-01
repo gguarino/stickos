@@ -174,14 +174,29 @@ dropped: it is too heavy for this hardware and would make the image 80 MB.
 
 ## Install with the ready images
 
-The ready images live in [`images/`](images/):
+Everything is already compiled: download the files of the latest release from the
+[Releases page](https://github.com/gguarino/stickos/releases/latest):
 
 | File | What it is |
 |---|---|
-| `images/system.sqfs` | the OS: copy it to the SD as `stickos/system.sqfs` |
-| `images/stickinit` | the new `/init` for the boot partition (static ARM binary) |
-| `images/kernel/` | Linux 6.18 for the stick, started from the SD (see [`kernel/README.md`](kernel/README.md)) |
-| `images/SHA256SUMS` | checksums |
+| `stickos-0.1-boot.zip` | to install StickOS on the stick: `stickinit` (the new `/init` of the boot partition), `mkboot.py`, `flash.sh` |
+| `stickos-0.1-sd.zip` | the content of the microSD card: the OS (`stickos/system.sqfs`), Linux 6.18 (`stickos/kernel/`), the menu languages, the `roms/` and `bios/` folders |
+| `SHA256SUMS` | checksums |
+
+```sh
+mkdir stickos-install && cd stickos-install
+# download the three files here, then:
+sha256sum -c SHA256SUMS
+unzip stickos-0.1-boot.zip
+cd stickos-0.1-boot
+```
+
+The commands below run from this `stickos-0.1-boot` folder. The same files are also in
+the repository ([`images/`](images/), [`tools/`](tools/)), so `git clone` works too: then
+use `tools/flash.sh`, `tools/mkboot.py` and `images/stickinit`.
+
+You need the stick only for steps 1-4 (once). To update StickOS later, only the SD card
+changes (see [Updating](#updating)).
 
 The boot partition image is **not** distributed, because it contains the manufacturer's
 ramdisk. You build it in one second from the backup of **your own** stick with
@@ -215,7 +230,7 @@ stick is powered from a PC's USB port instead of a charger or the TV.
    You must see **`Loader`**. If you see `Maskrom` or nothing at all, unplug the stick
    and try again.
 
-All the commands below use `tools/flash.sh`. It writes **only** the boot partition
+All the commands below use `flash.sh`. It writes **only** the boot partition
 (LBA `0x1800`, 512 KB), never the bootloader, partition table or kernel, and it reads
 back and compares everything it writes. If `rkdeveloptool` needs root, prefix the
 commands with `RKDEV="sudo rkdeveloptool"`.
@@ -223,8 +238,7 @@ commands with `RKDEV="sudo rkdeveloptool"`.
 ### 2. Back up the stock flash (mandatory)
 
 ```sh
-git clone https://github.com/gguarino/stickos.git && cd stickos
-RKDEV="sudo rkdeveloptool" tools/flash.sh backup ~/m8-backup
+RKDEV="sudo rkdeveloptool" ./flash.sh backup ~/m8-backup
 ```
 
 This saves `boot.img` (boot partition), `kernel.img` and `flash_16MB.bin` (the whole
@@ -238,8 +252,7 @@ any stock image that has an `/init`.
 ### 3. Build your StickOS boot image
 
 ```sh
-sha256sum -c images/SHA256SUMS
-python3 tools/mkboot.py ~/m8-backup/boot.img images/stickinit boot_stickos.img
+python3 mkboot.py ~/m8-backup/boot.img stickinit boot_stickos.img
 ```
 
 It prints `check OK: new init, init.stock identical to the original`. With the reference
@@ -250,7 +263,7 @@ image tested on the hardware.
 ### 4. Write it
 
 ```sh
-RKDEV="sudo rkdeveloptool" tools/flash.sh install boot_stickos.img ~/m8-backup/boot.img
+RKDEV="sudo rkdeveloptool" ./flash.sh install boot_stickos.img ~/m8-backup/boot.img
 ```
 
 The script first checks that the current boot partition is your stock backup (or an
@@ -262,20 +275,31 @@ system as before.
 
 ### 5. Prepare the SD card
 
-See the next section, insert the card, connect the stick to the TV, and the menu
-appears.
+Format the card as FAT32 or exFAT and unzip `stickos-0.1-sd.zip` on it (details in the
+next section):
+
+```sh
+unzip stickos-0.1-sd.zip -d /media/SDCARD/      # the card's mount point
+sync
+```
+
+Copy your games into `roms/<system>/`, insert the card, connect the stick to the TV, and
+the menu appears.
 
 ## Preparing the microSD card
 
 1. Format the card as **FAT32** or **exFAT**. A single partition is fine; other
    partitions are also scanned, so the stock card layout works too.
-2. Copy the SD template from this repository and the system image:
+2. Unzip `stickos-0.1-sd.zip` from the [release](https://github.com/gguarino/stickos/releases/latest)
+   on the card:
 
    ```sh
-   cp -r sd/. /media/SDCARD/
-   cp images/system.sqfs /media/SDCARD/stickos/
+   unzip stickos-0.1-sd.zip -d /media/SDCARD/
    sync
    ```
+
+   From the repository instead: `cp -r sd/. /media/SDCARD/`, then `images/system.sqfs` to
+   `stickos/` and `images/kernel/{zImage,stick.dtb,initrd}` to `stickos/kernel/`.
 
 3. Copy your games into `roms/<system>/` (each folder has a `_README.txt` that lists the
    accepted extensions) and any BIOS files into `bios/` (see `bios/_README.txt`).
@@ -285,7 +309,8 @@ The resulting layout:
 ```
 /stickos/system.sqfs        the OS (replace this file to update StickOS)
 /stickos/README.txt         user guide on the card
-/stickos/lang/<code>.lang    menu languages, one file each (en, it, fr, de, es)
+/stickos/lang/<code>.lang   menu languages, one file each (en, it, fr, de, es)
+/stickos/kernel/             Linux 6.18 (zImage, stick.dtb, initrd); "always" = use it at every start
 /stickos/stickos.cfg        language, last game played          (created by StickOS)
 /stickos/joypad.cfg         joypad button profiles               (created by StickOS)
 /stickos/options/<core>.cfg emulator options changed from Settings (created by StickOS)
@@ -340,9 +365,18 @@ PlayStation tips:
   card is made read-only first, so it is safe to unplug. The stick cannot cut its own power:
   "power off" stops the system (the picture goes off with Linux 6.18), then unplug it.
 
-Updating StickOS: copy the new `system.sqfs` over `stickos/system.sqfs`, and the files of
-`sd/stickos/lang/` into `stickos/lang/` (texts missing from older files are shown in
-English). Everything else (settings, saves) is kept.
+### Updating
+
+Download `stickos-<version>-sd.zip` of the new release and unzip it on the card,
+overwriting the files (`unzip -o stickos-<version>-sd.zip -d /media/SDCARD/`). Only
+`system.sqfs`, the kernel files, the languages and the README files are replaced: settings,
+joypads, games and saves are kept. The boot partition of the stick needs to be written
+again only if a release says so.
+
+**Linux 6.18 or the stock kernel**: with the empty file `stickos/kernel/always` (included
+in the zip) StickOS runs on Linux 6.18: both CPUs, HDMI audio, faster SD card. Delete it
+from the PC to use the stock 3.0 kernel again (see [`kernel/README.md`](kernel/README.md));
+unzipping a new release creates it again.
 
 ## Going back to the stock system
 
@@ -429,7 +463,8 @@ cp out/system.sqfs /media/SDCARD/stickos/                                       
 ```
 
 To publish new ready images, copy `out/system.sqfs` and `out/stickinit` into `images/`
-and regenerate `images/SHA256SUMS`.
+(and `out/kernel/` into `images/kernel/`), regenerate `images/SHA256SUMS`, then build the
+release packages with `tools/release.sh` (`out/release/`: the two zips and `SHA256SUMS`).
 
 ### 3. Arcade titles (optional)
 
@@ -493,6 +528,7 @@ docs/                 screenshots and photos of the stick (README)
 images/               ready images: system.sqfs, stickinit, kernel/, SHA256SUMS
 tools/mkboot.py       builds the boot partition image from your stock boot.img
 tools/flash.sh        backup / install / restore with rkdeveloptool
+tools/release.sh      builds the release zips (out/release) from images/ and sd/
 tools/arcadenames.py  extracts arcade titles from the emulators' sources
 test/                 headless test programs
 ```

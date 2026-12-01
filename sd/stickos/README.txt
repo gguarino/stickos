@@ -45,6 +45,10 @@ STICKOS FILES (this folder)
   logs/*.log         logs, useful when something goes wrong
   disabled           if you create a file with this name, the stick starts
                      the original stock system even with the SD inserted
+  kernel/            Linux 6.18 (zImage, stick.dtb, initrd), started from
+                     the SD. With the empty file kernel/always it is used at
+                     every start (two CPUs, HDMI audio, faster SD card);
+                     delete "always" to use the stock kernel again.
 
 SAVES
   roms/<system>/save/: game saves (.srm) and save states (.state), next to
