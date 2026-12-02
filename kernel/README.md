@@ -2,7 +2,7 @@
 
 Linux **6.18 LTS** for the SEGAM M8 stick (Rockchip RK3066), started from the SD card by
 the stock 3.0.36 kernel. **Nothing is written to the flash**: without the files on the SD
-(or without `stickos/kernel/always`) the stick starts exactly as before.
+(or without `stickos/kernel/always`) StickOS runs on the stock kernel.
 
 Status: works on the real stick. Both CPUs, HDMI picture through the display driver with
 page flipping, HDMI audio, SD card on 4 data lines (about 18 MB/s), USB joypads.
@@ -13,7 +13,6 @@ page flipping, HDMI audio, SD card on 4 data lines (about 18 MB/s), USB joypads.
 | `rk3066a-segam-m8.dtsi` | the stick's hardware |
 | `rk3066a-segam-m8.dts` | the version in use: display driver (VOP0 + HDMI), HDMI audio, both CPUs |
 | `rk3066a-segam-m8-simplefb.dts` | fallback: keeps the picture of the stock kernel (no display driver, no audio, one CPU) |
-| `rk3066a-segam-m8-simplefb-dma25.dts` | experiment: SD with DMA at 25 MHz (never tried) |
 | `patches/` | kernel patches, see below |
 | `kjump.c` | starts the new kernel from the stock one |
 | `initrd.sh` | `/init` of the initrd: optional SD tests, then `stickinit` |

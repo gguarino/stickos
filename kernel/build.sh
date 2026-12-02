@@ -17,8 +17,7 @@ done
 d=$src/arch/arm/boot/dts/rockchip
 cp "$here"/rk3066a-segam-m8*.dts* "$d"/
 KCONFIG_ALLCONFIG="$here/stick.config" make -s -C "$src" O="$b" allnoconfig
-make -s -C "$src" O="$b" -j"$(nproc)" zImage rockchip/rk3066a-segam-m8.dtb rockchip/rk3066a-segam-m8-simplefb.dtb \
-    rockchip/rk3066a-segam-m8-simplefb-dma25.dtb
+make -s -C "$src" O="$b" -j"$(nproc)" zImage rockchip/rk3066a-segam-m8.dtb rockchip/rk3066a-segam-m8-simplefb.dtb
 mkdir -p "$here/../out/kernel"
 cp "$b"/arch/arm/boot/zImage "$b"/arch/arm/boot/dts/rockchip/rk3066a-segam-m8*.dtb "$here/../out/kernel/"
 # initrd: kernel/initrd.sh (SD tests), then the same program as in the boot partition

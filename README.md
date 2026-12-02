@@ -8,8 +8,9 @@ It replaces the stock game menu with a fast, folder-based frontend running
 `roms/<system>/` on the microSD and they show up in the menu. No game database,
 no hidden folders, no stock-firmware hacks.
 
-The stock system is **not removed**: without the SD card (or with a marker file on it) the
-stick boots exactly as before, and a single command restores the original boot partition.
+The stock system is **not removed**: only the boot partition of the flash is changed, a marker
+file on the SD card starts the stock system instead, and a single command restores the
+original boot partition.
 
 > ⚠️ Flashing firmware always carries a risk. Read the whole guide before starting, make the
 > backup, and use this project at your own risk. This project has no affiliation with the
@@ -129,7 +130,7 @@ Earlier versions of this page wrongly said RK3026/RK3028A.
             │ found                                │ not found / stickos/disabled / error
             ▼                                      ▼
    loop-mount the squashfs, move the SD        exec /init.stock
-   to /sd, chroot, exec /sbin/init             (the stock system starts as usual)
+   to /sd, chroot, exec /sbin/init             (the stock system starts)
             │
             ▼
    busybox init script → stickui (menu + libretro frontend, one process per game)
@@ -270,8 +271,7 @@ The script first checks that the current boot partition is your stock backup (or
 older StickOS), then writes it, reads it back and compares. You must see
 `BOOT VERIFIED`.
 
-Unplug the stick. Without an SD card prepared for StickOS it still boots the stock
-system as before.
+Unplug the stick.
 
 ### 5. Prepare the SD card
 
@@ -380,7 +380,7 @@ unzipping a new release creates it again.
 
 ## Going back to the stock system
 
-- **Temporarily**: remove the SD card, or create an empty file `stickos/disabled` on it.
+- **Temporarily**: create an empty file `stickos/disabled` on the SD card.
   `stickinit` then starts the stock system unchanged.
 - **Permanently**: put the stick in loader mode and write back your backup:
 
